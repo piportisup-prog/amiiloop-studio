@@ -459,17 +459,68 @@
       return '';
     }
 
+    async autoConnectByScan(lastDeviceId = '', timeoutMs = 9000) {
+      if (!this.native || this.isConnected() || this.busy) return false;
+      try {
+        await this._ensureNativeInit();
+        // 1. Fast path: try connecting directly to known deviceId first
+        if (lastDeviceId) {
+          try {
+            const known = await window.NativeBleClient.getDevices([lastDeviceId]);
+            if (known && known.length > 0) {
+              this.emitLog(`Быстрое автоподключение к ${known[0].name || lastDeviceId}...`);
+              return await this._attachNativeDevice(known[0]);
+            }
+          } catch (_) {}
+        }
+
+        // 2. Active LE scan like the official AmiLoop app
+        this.emitLog('Автопоиск AmiLoop / AmiiboLink...');
+        const matched = await new Promise((resolve) => {
+          let done = false;
+          const finish = async (res) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            try { await window.NativeBleClient.stopLEScan(); } catch (_) {}
+            resolve(res);
+          };
+          const timer = setTimeout(() => finish(null), timeoutMs);
+
+          window.NativeBleClient.requestLEScan(
+            { allowDuplicates: false },
+            (result) => {
+              if (done || !result || !result.device) return;
+              const d = result.device;
+              const name = d.name || result.localName || '';
+              const idMatch = lastDeviceId && d.deviceId === lastDeviceId;
+              const nameMatch = /amiloop|amiiloop|amiibolink/i.test(name);
+              if (idMatch || nameMatch) {
+                this.emitLog(`Найден автоматически: "${name || d.deviceId}"`);
+                finish({ deviceId: d.deviceId, name: name || 'AmiLoop' });
+              }
+            }
+          ).catch((err) => {
+            this.emitLog('Автоскан недоступен: ' + err.message);
+            finish(null);
+          });
+        });
+
+        if (!matched) {
+          this.emitLog('Автопоиск: брелок пока не в сети (нажмите кнопку на брелоке).');
+          return false;
+        }
+        await sleep(150);
+        return await this._attachNativeDevice(matched);
+      } catch (err) {
+        this.emitLog('Автоподключение не удалось: ' + err.message);
+        return false;
+      }
+    }
+
     async tryReconnect(lastDeviceId = '') {
       if (this.native) {
-        if (!lastDeviceId) return false;
-        try {
-          await this._ensureNativeInit();
-          const list = await window.NativeBleClient.getDevices([lastDeviceId]);
-          if (list && list.length > 0) {
-            return await this._attachNativeDevice(list[0]);
-          }
-        } catch (_) {}
-        return false;
+        return await this.autoConnectByScan(lastDeviceId, 9000);
       }
       if (!this.isSupported() || typeof navigator.bluetooth.getDevices !== 'function') return false;
       try {
