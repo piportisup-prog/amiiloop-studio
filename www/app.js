@@ -76,10 +76,8 @@
     activeCollectionId: '__FAV__', // '__FAV__' | '__HISTORY__' | collection id
     detailItemId: null,
     settings: {
-      protocol: 'amiibolink_v1',
-      chunkSize: 150,
-      packetDelay: 25,
-      maxMtu: 180,
+      protocol: 'amiloop',
+      packetDelay: 15,
       strictAck: false,
       lastDeviceId: '',
       deviceMode: 0
@@ -1046,13 +1044,17 @@
     if (st.connected) {
       devStatus.textContent = st.name || 'Брелок подключён';
       devSub.textContent =
-        `Сервис: ${st.serviceUuid || 'NUS'}` +
+        (st.detectedProtocol ? `${st.detectedProtocol.toUpperCase()}` : 'BLE') +
+        (st.firmware ? ` • FW: ${st.firmware}` : '') +
         (st.batteryLevel !== null ? ` • Батарея: ${st.batteryLevel}%` : '');
       $('deviceConnectBtn').textContent = 'Отключить';
       $('deviceConnectBtn').classList.remove('btn-primary');
       $('deviceConnectBtn').classList.add('btn-danger');
       $('scanGattBtn').disabled = false;
       $('sendRawBtn').disabled = false;
+      $('deviceInfoBtn').disabled = false;
+      $('deviceBlankBtn').disabled = false;
+      $('deviceResetBtn').disabled = false;
     } else {
       devStatus.textContent = 'Брелок не подключён';
       devSub.textContent = 'Разбудите брелок кнопкой и нажмите «Подключить».';
@@ -1061,6 +1063,9 @@
       $('deviceConnectBtn').classList.remove('btn-danger');
       $('scanGattBtn').disabled = true;
       $('sendRawBtn').disabled = true;
+      $('deviceInfoBtn').disabled = true;
+      $('deviceBlankBtn').disabled = true;
+      $('deviceResetBtn').disabled = true;
     }
   }
 
@@ -1068,6 +1073,12 @@
   async function init() {
     ble.onLog = addBleLog;
     ble.onStateChange = updateBleUi;
+    ble.onProtocolDetected = (proto, fw) => {
+      state.settings.protocol = proto;
+      $('protocolSelect').value = proto;
+      metaSet('settings', state.settings);
+      showToast(`Определён протокол: ${proto === 'amiloop' ? 'AmiLoop' : 'AmiiboLink'}${fw ? ` (${fw})` : ''}`);
+    };
 
     // Warn when opened via file:// or without Bluetooth support
     if (!ble.isSupported() || (!ble.native && location.protocol === 'file:')) {
@@ -1092,12 +1103,13 @@
     if (Array.isArray(savedHist)) state.history = savedHist;
     if (savedLast) state.lastWrittenId = savedLast;
     if (savedSettings) Object.assign(state.settings, savedSettings);
+    if (state.settings.protocol !== 'amiloop' && state.settings.protocol !== 'amiibolink') {
+      state.settings.protocol = 'amiloop';
+    }
 
     // Sync settings controls
     $('protocolSelect').value = state.settings.protocol;
-    $('chunkSizeSelect').value = String(state.settings.chunkSize);
     $('packetDelayInput').value = String(state.settings.packetDelay);
-    $('maxMtuSelect').value = String(state.settings.maxMtu);
     $('strictAckCheck').checked = !!state.settings.strictAck;
     updateModeButtons();
 
@@ -1268,16 +1280,36 @@
       btn.addEventListener('click', () => handleSetMode(Number(btn.dataset.mode)));
     });
 
+    // Device utility buttons
+    $('deviceInfoBtn').addEventListener('click', async () => {
+      try {
+        await ble.resetOrInfo('info', state.settings);
+        showToast(ble.firmware ? `Прошивка: ${ble.firmware}` : 'Запрос Info отправлен');
+      } catch (err) { showToast(err.message); }
+    });
+    $('deviceBlankBtn').addEventListener('click', async () => {
+      if (!confirm('Записать пустой тег на брелок?')) return;
+      try {
+        await ble.resetOrInfo('blank', state.settings);
+        showToast('Пустой тег записан');
+      } catch (err) { showToast(err.message); }
+    });
+    $('deviceResetBtn').addEventListener('click', async () => {
+      if (!confirm('Сбросить брелок?')) return;
+      try {
+        await ble.resetOrInfo('reset', state.settings);
+        showToast('Команда сброса отправлена');
+      } catch (err) { showToast(err.message); }
+    });
+
     // BLE Settings
     const saveSettings = () => {
       state.settings.protocol = $('protocolSelect').value;
-      state.settings.chunkSize = Number($('chunkSizeSelect').value) || 150;
-      state.settings.packetDelay = Number($('packetDelayInput').value) || 25;
-      state.settings.maxMtu = Number($('maxMtuSelect').value) || 180;
+      state.settings.packetDelay = Number($('packetDelayInput').value) || 0;
       state.settings.strictAck = $('strictAckCheck').checked;
       metaSet('settings', state.settings);
     };
-    ['protocolSelect', 'chunkSizeSelect', 'packetDelayInput', 'maxMtuSelect', 'strictAckCheck'].forEach((id) => {
+    ['protocolSelect', 'packetDelayInput', 'strictAckCheck'].forEach((id) => {
       $(id).addEventListener('change', saveSettings);
     });
 
@@ -1306,7 +1338,7 @@
     });
     $('sendRawBtn').addEventListener('click', async () => {
       try {
-        await ble.sendRawHex($('rawHexInput').value, state.settings.maxMtu);
+        await ble.sendRawHex($('rawHexInput').value);
       } catch (err) {
         showToast(err.message);
       }
