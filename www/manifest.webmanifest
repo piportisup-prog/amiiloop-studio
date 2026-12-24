@@ -1,0 +1,49 @@
+{
+  "name": "Amiiloop Studio",
+  "short_name": "Amiiloop",
+  "description": "Локальный менеджер и BLE-загрузчик amiibo для Amiiloop / AmiiboLink без подписок и лимитов",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e16",
+  "theme_color": "#0b0e16",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Каталог amiibo",
+      "short_name": "Каталог",
+      "url": "./index.html#catalog"
+    },
+    {
+      "name": "Избранное",
+      "short_name": "Избранное",
+      "url": "./index.html#favorites"
+    },
+    {
+      "name": "Брелок",
+      "short_name": "Брелок",
+      "url": "./index.html#device"
+    }
+  ]
+}
