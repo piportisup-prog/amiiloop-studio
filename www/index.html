@@ -122,21 +122,26 @@
         <div class="card">
           <div class="card-title" style="margin-bottom:4px;">Режим работы брелока</div>
           <div class="card-sub" style="margin-bottom:11px;">
-            Команда <code>a1 b1 0x</code> (протокол AmiiboLink). В режиме <strong>Random</strong> брелок сам подставляет новый валидный UID при каждом сканировании — удобно для фарма в Tears of the Kingdom.
+            Точные команды для <strong>AmiLoop</strong> (<code>02 02 8a …</code>) и <strong>AmiiboLink</strong>. В режиме <strong>Random</strong> брелок сам генерирует новый UID при каждом скане.
           </div>
-          <div class="mode-grid">
+          <div class="mode-grid" style="margin-bottom:10px;">
             <button class="mode-btn" data-mode="1" type="button">
               <span class="mode-emoji">🎲</span>
-              <span>Random</span>
+              <span>Auto / Random</span>
             </button>
             <button class="mode-btn" data-mode="2" type="button">
               <span class="mode-emoji">🔁</span>
               <span>По очереди</span>
             </button>
             <button class="mode-btn" data-mode="3" type="button">
-              <span class="mode-emoji">✍️</span>
-              <span>Чтение/Запись</span>
+              <span class="mode-emoji">✋</span>
+              <span>Ручной</span>
             </button>
+          </div>
+          <div class="btn-row">
+            <button id="deviceInfoBtn" class="btn btn-sm" type="button" disabled>Прошивка</button>
+            <button id="deviceBlankBtn" class="btn btn-sm" type="button" disabled>Пустой тег</button>
+            <button id="deviceResetBtn" class="btn btn-danger btn-sm" type="button" disabled>Сброс</button>
           </div>
         </div>
 
@@ -145,39 +150,20 @@
             <summary>Настройки BLE-протокола</summary>
             <div class="details-body">
               <div class="field">
-                <label for="protocolSelect">Вариант фрейминга</label>
+                <label for="protocolSelect">Модель / протокол брелока</label>
                 <select id="protocolSelect" class="select-control">
-                  <option value="amiibolink_v1">AmiiboLink NUS — стандарт (dd aa len data seq)</option>
-                  <option value="amiibolink_prefixed">AmiiboLink NUS — префикс seq (seq dd aa len data)</option>
+                  <option value="amiloop">AmiLoop (02 87 XOR — автоопределяется для AmiLoop)</option>
+                  <option value="amiibolink">AmiiboLink (A0 B0 / DD AA по 20 байт)</option>
                 </select>
-              </div>
-              <div class="field-grid">
-                <div class="field">
-                  <label for="chunkSizeSelect">Размер блока (.bin)</label>
-                  <select id="chunkSizeSelect" class="select-control">
-                    <option value="150">150 байт (стандарт)</option>
-                    <option value="120">120 байт</option>
-                    <option value="64">64 байта</option>
-                    <option value="20">20 байт (совместимый)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="maxMtuSelect">Макс. пакет BLE</label>
-                  <select id="maxMtuSelect" class="select-control">
-                    <option value="180">180 байт (авто fallback 20)</option>
-                    <option value="128">128 байт</option>
-                    <option value="20">Строго 20 байт</option>
-                  </select>
-                </div>
               </div>
               <div class="field-grid" style="align-items:end;">
                 <div class="field" style="margin-bottom:0;">
-                  <label for="packetDelayInput">Пауза (мс)</label>
-                  <input id="packetDelayInput" class="select-control" type="number" min="10" max="200" step="5" value="25" />
+                  <label for="packetDelayInput">Пауза между пакетами (мс)</label>
+                  <input id="packetDelayInput" class="select-control" type="number" min="0" max="200" step="5" value="15" />
                 </div>
                 <label style="display:flex; align-items:center; gap:8px; padding:8px 4px; font-size:12.5px; cursor:pointer;">
                   <input id="strictAckCheck" type="checkbox" />
-                  <span>Строгая проверка ACK</span>
+                  <span>Строгая проверка ответа</span>
                 </label>
               </div>
             </div>
