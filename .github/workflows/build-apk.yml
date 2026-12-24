@@ -1,0 +1,102 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Download JSZip for offline APK bundle
+        run: |
+          mkdir -p www/vendor
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js -o www/vendor/jszip.min.js
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Bundle native Capacitor BLE client
+        run: npm run bundle:native-ble
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Configure Android BLE permissions
+        run: node scripts/prepare-android.js
+
+      - name: Generate Android launcher icons
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
+          python3 - <<'EOF'
+          import os
+          from PIL import Image
+
+          src = Image.open('www/icon-512.png').convert('RGBA')
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          res_root = 'android/app/src/main/res'
+          for folder, sz in sizes.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = src.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(out_dir, 'ic_launcher.png'))
+              resized.save(os.path.join(out_dir, 'ic_launcher_round.png'))
+              fg = src.resize((int(sz * 1.5), int(sz * 1.5)), Image.LANCZOS)
+              fg.save(os.path.join(out_dir, 'ic_launcher_foreground.png'))
+          print("Launcher icons generated successfully.")
+          EOF
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Amiiloop-Studio.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Amiiloop-Studio-APK
+          path: Amiiloop-Studio.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" Amiiloop-Studio.apk \
+            --title "Amiiloop Studio $TAG" \
+            --notes "Нативный Android APK с поддержкой BLE (@capacitor-community/bluetooth-le), офлайн-библиотекой JSZip и протоколом AmiiboLink." \
+            --latest
