@@ -689,6 +689,17 @@
     if (!item) return;
 
     if (!ble.isConnected()) {
+      if (ble.native) {
+        showToast('Поиск брелока...');
+        const autoOk = await ble.autoConnectByScan(state.settings.lastDeviceId, 5000);
+        if (autoOk && ble.device) {
+          state.settings.lastDeviceId = ble.device.deviceId || ble.device.id || '';
+          metaSet('settings', state.settings);
+        }
+      }
+    }
+
+    if (!ble.isConnected()) {
       showToast('Сначала подключите брелок (кнопка вверху).');
       try {
         const ok = await ble.connect({ filterAmiibo: false });
@@ -1131,10 +1142,33 @@
       navigator.serviceWorker.register('./sw.js').catch((e) => addBleLog('SW skipped: ' + e.message));
     }
 
-    // Attempt silent auto-reconnect (Chrome remembers previously paired device when allowed)
-    if (ble.isSupported() && state.settings.lastDeviceId) {
-      ble.tryReconnect(state.settings.lastDeviceId);
+    // Attempt automatic background scan/connect (works natively in Android APK even on first wake!)
+    if (ble.isSupported()) {
+      if (ble.native) {
+        ble.tryReconnect(state.settings.lastDeviceId).then((ok) => {
+          if (ok && ble.device) {
+            state.settings.lastDeviceId = ble.device.deviceId || ble.device.id || '';
+            metaSet('settings', state.settings);
+            showToast(`Автоподключено: ${ble.device.name || 'брелок'}`);
+          }
+        });
+      } else if (state.settings.lastDeviceId) {
+        ble.tryReconnect(state.settings.lastDeviceId);
+      }
     }
+
+    // Re-run auto-connect when returning to the app on Android
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && ble.native && !ble.isConnected() && !ble.busy) {
+        ble.autoConnectByScan(state.settings.lastDeviceId, 7000).then((ok) => {
+          if (ok && ble.device) {
+            state.settings.lastDeviceId = ble.device.deviceId || ble.device.id || '';
+            metaSet('settings', state.settings);
+            showToast(`Автоподключено: ${ble.device.name || 'брелок'}`);
+          }
+        });
+      }
+    });
   }
 
   function bindEvents() {
